@@ -60,12 +60,43 @@ jobs:
 
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             echo "Using GOOGLE_SERVICES_JSON from GitHub Actions secret."
-            printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\r' > app/google-services.json
+            python3 - <<'PY'
+          import os
+          raw = os.environ.get("GOOGLE_SERVICES_JSON", "")
+          # Strip UTF-8 BOM and surrounding whitespace/CRLF without logging secret contents
+          cleaned = raw.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n").strip()
+          with open("app/google-services.json", "w", encoding="utf-8") as f:
+              f.write(cleaned + "\n")
+          print(f"Wrote app/google-services.json ({len(cleaned)} chars).")
+          PY
           fi
 
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
             echo "Restoring signing keystore from DEBUG_KEYSTORE_BASE64 secret."
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > debug.keystore
+            python3 - <<'PY'
+          import base64, os, sys
+          raw = os.environ.get("DEBUG_KEYSTORE_BASE64", "")
+          compact = "".join(raw.lstrip("\ufeff").split())
+          if compact.startswith("{"):
+              print("::error::DEBUG_KEYSTORE_BASE64 contains JSON instead of base64 text. It looks like GOOGLE_SERVICES_JSON and DEBUG_KEYSTORE_BASE64 were swapped.")
+              sys.exit(1)
+          # Accept standard or URL-safe base64 and missing trailing '=' padding
+          compact = compact.replace("-", "+").replace("_", "/")
+          pad = len(compact) % 4
+          if pad:
+              compact += "=" * (4 - pad)
+          try:
+              data = base64.b64decode(compact, validate=True)
+          except Exception as exc:
+              print(f"::error::DEBUG_KEYSTORE_BASE64 could not be decoded as valid base64 ({exc.__class__.__name__}: {exc}). Re-copy the entire contents of debug.keystore.base64 from AI Studio without missing lines or extra spaces/quotes.")
+              sys.exit(1)
+          if len(data) < 500:
+              print(f"::error::DEBUG_KEYSTORE_BASE64 decoded to only {len(data)} bytes (expected ~2650 bytes). The secret looks cut off or incomplete — re-copy all of debug.keystore.base64.")
+              sys.exit(1)
+          with open("debug.keystore", "wb") as f:
+              f.write(data)
+          print(f"Decoded debug.keystore ({len(data)} bytes).")
+          PY
           elif [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             echo "Restoring signing keystore from repository debug.keystore.base64."
             tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
@@ -82,36 +113,54 @@ jobs:
           fi
 
           if [ "$MISSING" -ne 0 ]; then
-            echo "::error::Cannot build a working Google Sign-In APK in GitHub Actions without both Repository secrets above. Alternative: download the ready-built APK directly from AI Studio's Settings menu."
+            echo "::error::Cannot build a working Google Sign-In APK in GitHub Actions without both Repository secrets above."
             exit 1
           fi
 
           python3 - <<'PY'
-          import json
+          import json, sys
           with open("app/google-services.json", "r", encoding="utf-8-sig") as f:
-              data = json.loads(f.read().strip())
+              text = f.read().strip()
+          if not text.startswith("{"):
+              print("::error::GOOGLE_SERVICES_JSON does not start with '{'. Check that you pasted the full contents of app/google-services.json (and did not swap it with DEBUG_KEYSTORE_BASE64).")
+              sys.exit(1)
+          try:
+              data = json.loads(text)
+          except json.JSONDecodeError as exc:
+              print(f"::error::GOOGLE_SERVICES_JSON is invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}. Re-copy the entire app/google-services.json file from AI Studio.")
+              sys.exit(1)
           project_id = data.get("project_info", {}).get("project_id", "")
           clients = data.get("client", [])
           if not project_id or "placeholder" in project_id.lower() or not clients:
-              raise SystemExit("::error::app/google-services.json is a placeholder! Add your real app/google-services.json as the GOOGLE_SERVICES_JSON secret in GitHub Settings > Secrets and variables > Actions.")
+              print("::error::app/google-services.json is a placeholder! Add your real app/google-services.json as the GOOGLE_SERVICES_JSON secret in GitHub Settings > Secrets and variables > Actions.")
+              sys.exit(1)
           has_web_client = any(
               c.get("client_type") == 3 and not str(c.get("client_id", "")).startswith("000000000000-placeholder")
               for client in clients
               for c in client.get("oauth_client", [])
           )
           if not has_web_client:
-              raise SystemExit("::error::app/google-services.json is missing a valid Web OAuth client (client_type 3) for Google Sign-In.")
+              print("::error::app/google-services.json is missing a valid Web OAuth client (client_type 3) for Google Sign-In.")
+              sys.exit(1)
           print("Validated real google-services.json for project:", project_id)
           PY
 
-          SHA1_COLON=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA-?1:" | head -n1 | sed -E 's/.*SHA-?1:[[:space:]]*//' | tr -d '[:space:]')
+          if ! KEYTOOL_OUT=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android 2>&1); then
+            echo "::error::debug.keystore could not be opened by keytool (wrong file, incomplete copy, or wrong password/alias). Re-copy all of debug.keystore.base64 into DEBUG_KEYSTORE_BASE64."
+            exit 1
+          fi
+          SHA1_COLON=$(printf '%s\n' "$KEYTOOL_OUT" | grep -E "SHA-?1:" | head -n1 | sed -E 's/.*SHA-?1:[[:space:]]*//' | tr -d '[:space:]')
+          if [ -z "$SHA1_COLON" ]; then
+            echo "::error::Could not extract SHA-1 fingerprint from debug.keystore. Re-copy all of debug.keystore.base64 from AI Studio."
+            exit 1
+          fi
           SHA1_HASH=$(printf '%s' "$SHA1_COLON" | tr -d ':' | tr '[:upper:]' '[:lower:]')
           echo "APK signing SHA-1: $SHA1_COLON"
 
           python3 - "$SHA1_HASH" <<'PY'
           import json, sys
           actual = sys.argv[1]
-          with open("app/google-services.json", "r", encoding="utf-8") as f:
+          with open("app/google-services.json", "r", encoding="utf-8-sig") as f:
               data = json.load(f)
           registered = {
               str(c.get("android_info", {}).get("certificate_hash", "")).replace(":", "").lower()
@@ -121,10 +170,11 @@ jobs:
           }
           registered.discard("")
           if registered and actual not in registered:
-              raise SystemExit(
+              print(
                   f"::error::Keystore SHA-1 ({actual}) does not match any certificate_hash registered in google-services.json ({sorted(registered)}). "
                   "Use the matching DEBUG_KEYSTORE_BASE64 secret or register this SHA-1 in Firebase Console."
               )
+              sys.exit(1)
           print("Verified keystore SHA-1 matches google-services.json.")
           PY
 
@@ -149,6 +199,7 @@ jobs:
             gh release upload "$TAG" ShiftGuardERP-debug.apk --clobber
           else
             gh release create "$TAG" ShiftGuardERP-debug.apk \
+              --target "${{ github.sha }}" \
               --title "ShiftGuard ERP APK (Latest)" \
               --notes "Direct downloadable Android APK built automatically from main. Tap ShiftGuardERP-debug.apk below to download and install." \
               --latest
