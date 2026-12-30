@@ -63,7 +63,6 @@ jobs:
             python3 - <<'PY'
           import os
           raw = os.environ.get("GOOGLE_SERVICES_JSON", "")
-          # Strip UTF-8 BOM and surrounding whitespace/CRLF without logging secret contents
           cleaned = raw.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n").strip()
           with open("app/google-services.json", "w", encoding="utf-8") as f:
               f.write(cleaned + "\n")
@@ -71,49 +70,12 @@ jobs:
           PY
           fi
 
-          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            echo "Restoring signing keystore from DEBUG_KEYSTORE_BASE64 secret."
-            python3 - <<'PY'
-          import base64, os, sys
-          raw = os.environ.get("DEBUG_KEYSTORE_BASE64", "")
-          compact = "".join(raw.lstrip("\ufeff").split())
-          if compact.startswith("{"):
-              print("::error::DEBUG_KEYSTORE_BASE64 contains JSON instead of base64 text. It looks like GOOGLE_SERVICES_JSON and DEBUG_KEYSTORE_BASE64 were swapped.")
-              sys.exit(1)
-          # Accept standard or URL-safe base64 and missing trailing '=' padding
-          compact = compact.replace("-", "+").replace("_", "/")
-          pad = len(compact) % 4
-          if pad:
-              compact += "=" * (4 - pad)
-          try:
-              data = base64.b64decode(compact, validate=True)
-          except Exception as exc:
-              print(f"::error::DEBUG_KEYSTORE_BASE64 could not be decoded as valid base64 ({exc.__class__.__name__}: {exc}). Re-copy the entire contents of debug.keystore.base64 from AI Studio without missing lines or extra spaces/quotes.")
-              sys.exit(1)
-          if len(data) < 500:
-              print(f"::error::DEBUG_KEYSTORE_BASE64 decoded to only {len(data)} bytes (expected ~2650 bytes). The secret looks cut off or incomplete — re-copy all of debug.keystore.base64.")
-              sys.exit(1)
-          with open("debug.keystore", "wb") as f:
-              f.write(data)
-          print(f"Decoded debug.keystore ({len(data)} bytes).")
-          PY
-          elif [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            echo "Restoring signing keystore from repository debug.keystore.base64."
-            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
-          fi
-
           if [ ! -f app/google-services.json ]; then
-            echo "::error::Missing Repository secret: GOOGLE_SERVICES_JSON (app/google-services.json is not in the repo). Add it under Settings > Secrets and variables > Actions > Secrets (NOT Variables or Environments)."
-            MISSING=1
-          fi
-
-          if [ ! -f debug.keystore ]; then
-            echo "::error::Missing Repository secret: DEBUG_KEYSTORE_BASE64 (debug.keystore.base64 is not in the repo). Add it under Settings > Secrets and variables > Actions > Secrets (NOT Variables or Environments)."
+            echo "::error::Missing Repository secret: GOOGLE_SERVICES_JSON. Copy the full { ... } contents inside app/google-services.json and save it under Settings > Secrets and variables > Actions > Secrets."
             MISSING=1
           fi
 
           if [ "$MISSING" -ne 0 ]; then
-            echo "::error::Cannot build a working Google Sign-In APK in GitHub Actions without both Repository secrets above."
             exit 1
           fi
 
@@ -122,7 +84,7 @@ jobs:
           with open("app/google-services.json", "r", encoding="utf-8-sig") as f:
               text = f.read().strip()
           if not text.startswith("{"):
-              print("::error::GOOGLE_SERVICES_JSON does not start with '{'. Check that you pasted the full contents of app/google-services.json (and did not swap it with DEBUG_KEYSTORE_BASE64).")
+              print("::error::GOOGLE_SERVICES_JSON must contain the full { ... } JSON text inside app/google-services.json (not just the filename).")
               sys.exit(1)
           try:
               data = json.loads(text)
@@ -132,7 +94,7 @@ jobs:
           project_id = data.get("project_info", {}).get("project_id", "")
           clients = data.get("client", [])
           if not project_id or "placeholder" in project_id.lower() or not clients:
-              print("::error::app/google-services.json is a placeholder! Add your real app/google-services.json as the GOOGLE_SERVICES_JSON secret in GitHub Settings > Secrets and variables > Actions.")
+              print("::error::app/google-services.json is a placeholder! Paste your real app/google-services.json into the GOOGLE_SERVICES_JSON secret.")
               sys.exit(1)
           has_web_client = any(
               c.get("client_type") == 3 and not str(c.get("client_id", "")).startswith("000000000000-placeholder")
@@ -145,21 +107,72 @@ jobs:
           print("Validated real google-services.json for project:", project_id)
           PY
 
+          KEYSTORE_MODE="registered"
+          KS_TRIMMED="$(printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]')"
+          if [ -n "$KS_TRIMMED" ] && [ "$KS_TRIMMED" != "debug.keystore.base64" ]; then
+            echo "Restoring signing keystore from DEBUG_KEYSTORE_BASE64 secret."
+            python3 - <<'PY'
+          import base64, os, sys
+          raw = os.environ.get("DEBUG_KEYSTORE_BASE64", "")
+          compact = "".join(raw.lstrip("\ufeff").split())
+          if compact.startswith("{"):
+              print("::error::DEBUG_KEYSTORE_BASE64 contains JSON instead of base64 text. It looks like GOOGLE_SERVICES_JSON and DEBUG_KEYSTORE_BASE64 were swapped.")
+              sys.exit(1)
+          compact = compact.replace("-", "+").replace("_", "/")
+          pad = len(compact) % 4
+          if pad:
+              compact += "=" * (4 - pad)
+          try:
+              data = base64.b64decode(compact, validate=True)
+          except Exception as exc:
+              print(f"::error::DEBUG_KEYSTORE_BASE64 could not be decoded as valid base64 ({exc.__class__.__name__}: {exc}). Remove the secret to use a CI debug keystore, or paste valid base64.")
+              sys.exit(1)
+          if len(data) < 500:
+              print(f"::error::DEBUG_KEYSTORE_BASE64 decoded to only {len(data)} bytes (expected ~2650 bytes). The secret looks incomplete.")
+              sys.exit(1)
+          with open("debug.keystore", "wb") as f:
+              f.write(data)
+          print(f"Decoded debug.keystore ({len(data)} bytes).")
+          PY
+          elif [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            echo "Restoring signing keystore from repository debug.keystore.base64."
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+          else
+            KEYSTORE_MODE="ephemeral"
+            if [ "$KS_TRIMMED" = "debug.keystore.base64" ]; then
+              echo "::warning::DEBUG_KEYSTORE_BASE64 contains only the filename instead of base64 data. Generating an ephemeral CI debug keystore instead (you can delete that secret)."
+            else
+              echo "::warning::DEBUG_KEYSTORE_BASE64 secret is not set. Generating an ephemeral CI debug keystore so GitHub Releases can still publish the APK."
+            fi
+            rm -f debug.keystore
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+          fi
+
           if ! KEYTOOL_OUT=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android 2>&1); then
-            echo "::error::debug.keystore could not be opened by keytool (wrong file, incomplete copy, or wrong password/alias). Re-copy all of debug.keystore.base64 into DEBUG_KEYSTORE_BASE64."
+            echo "::error::debug.keystore could not be opened by keytool. Remove DEBUG_KEYSTORE_BASE64 to use a CI debug keystore, or provide a valid androiddebugkey keystore."
             exit 1
           fi
           SHA1_COLON=$(printf '%s\n' "$KEYTOOL_OUT" | grep -E "SHA-?1:" | head -n1 | sed -E 's/.*SHA-?1:[[:space:]]*//' | tr -d '[:space:]')
           if [ -z "$SHA1_COLON" ]; then
-            echo "::error::Could not extract SHA-1 fingerprint from debug.keystore. Re-copy all of debug.keystore.base64 from AI Studio."
+            echo "::error::Could not extract SHA-1 fingerprint from debug.keystore."
             exit 1
           fi
           SHA1_HASH=$(printf '%s' "$SHA1_COLON" | tr -d ':' | tr '[:upper:]' '[:lower:]')
           echo "APK signing SHA-1: $SHA1_COLON"
+          echo "KEYSTORE_MODE=$KEYSTORE_MODE" >> "$GITHUB_ENV"
+          echo "APK_SHA1=$SHA1_COLON" >> "$GITHUB_ENV"
 
-          python3 - "$SHA1_HASH" <<'PY'
+          python3 - "$SHA1_HASH" "$KEYSTORE_MODE" <<'PY'
           import json, sys
-          actual = sys.argv[1]
+          actual, mode = sys.argv[1], sys.argv[2]
           with open("app/google-services.json", "r", encoding="utf-8-sig") as f:
               data = json.load(f)
           registered = {
@@ -170,12 +183,20 @@ jobs:
           }
           registered.discard("")
           if registered and actual not in registered:
-              print(
-                  f"::error::Keystore SHA-1 ({actual}) does not match any certificate_hash registered in google-services.json ({sorted(registered)}). "
-                  "Use the matching DEBUG_KEYSTORE_BASE64 secret or register this SHA-1 in Firebase Console."
-              )
-              sys.exit(1)
-          print("Verified keystore SHA-1 matches google-services.json.")
+              if mode == "ephemeral":
+                  print(
+                      f"::warning::CI debug keystore SHA-1 ({actual}) is not registered in google-services.json. "
+                      "APK will build & publish cleanly and Employee/Admin ID login + Cloud Firestore will work, "
+                      "but Google Sign-In requires adding this SHA-1 in Firebase Console (or providing a matching DEBUG_KEYSTORE_BASE64 secret)."
+                  )
+              else:
+                  print(
+                      f"::error::Keystore SHA-1 ({actual}) does not match any certificate_hash registered in google-services.json ({sorted(registered)}). "
+                      "Use the matching DEBUG_KEYSTORE_BASE64 secret or register this SHA-1 in Firebase Console."
+                  )
+                  sys.exit(1)
+          else:
+              print("Verified keystore SHA-1 matches google-services.json.")
           PY
 
       - name: Build Debug APK
@@ -195,12 +216,23 @@ jobs:
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk ShiftGuardERP-debug.apk
           TAG="latest-apk"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" ShiftGuardERP-debug.apk --clobber
+          if [ "${KEYSTORE_MODE:-registered}" = "ephemeral" ]; then
+            NOTES="Direct downloadable Android APK built from main with an ephemeral CI debug keystore (SHA-1: ${APK_SHA1:-unknown}). Note: Employee/Admin ID login works with Cloud Firestore; to enable Google Sign-In on this APK, register this SHA-1 in Firebase Console or add a matching DEBUG_KEYSTORE_BASE64 secret."
           else
-            gh release create "$TAG" ShiftGuardERP-debug.apk \
+            NOTES="Direct downloadable Android APK built automatically from main with your registered signing keystore. Tap ShiftGuardERP-debug.apk below to download and install."
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if ! gh release upload "$TAG" ShiftGuardERP-debug.apk --clobber; then
+              echo "::error::Failed to upload APK to GitHub Release. Check Settings > Actions > General > Workflow permissions and select 'Read and write permissions'."
+              exit 1
+            fi
+          else
+            if ! gh release create "$TAG" ShiftGuardERP-debug.apk \
               --target "${{ github.sha }}" \
               --title "ShiftGuard ERP APK (Latest)" \
-              --notes "Direct downloadable Android APK built automatically from main. Tap ShiftGuardERP-debug.apk below to download and install." \
-              --latest
+              --notes "$NOTES" \
+              --latest; then
+              echo "::error::Failed to create GitHub Release. Check Settings > Actions > General > Workflow permissions and select 'Read and write permissions'."
+              exit 1
+            fi
           fi
