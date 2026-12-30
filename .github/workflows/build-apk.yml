@@ -110,14 +110,14 @@ jobs:
           KEYSTORE_MODE="registered"
           KS_TRIMMED="$(printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]')"
           if [ -n "$KS_TRIMMED" ] && [ "$KS_TRIMMED" != "debug.keystore.base64" ]; then
-            echo "Restoring signing keystore from DEBUG_KEYSTORE_BASE64 secret."
-            python3 - <<'PY'
+            echo "Checking DEBUG_KEYSTORE_BASE64 secret."
+            if ! python3 - <<'PY'
           import base64, os, sys
           raw = os.environ.get("DEBUG_KEYSTORE_BASE64", "")
           compact = "".join(raw.lstrip("\ufeff").split())
           if compact.startswith("{"):
-              print("::error::DEBUG_KEYSTORE_BASE64 contains JSON instead of base64 text. It looks like GOOGLE_SERVICES_JSON and DEBUG_KEYSTORE_BASE64 were swapped.")
-              sys.exit(1)
+              print("::warning::DEBUG_KEYSTORE_BASE64 contains JSON instead of base64 text. Falling back to an ephemeral CI debug keystore.")
+              sys.exit(2)
           compact = compact.replace("-", "+").replace("_", "/")
           pad = len(compact) % 4
           if pad:
@@ -125,15 +125,28 @@ jobs:
           try:
               data = base64.b64decode(compact, validate=True)
           except Exception as exc:
-              print(f"::error::DEBUG_KEYSTORE_BASE64 could not be decoded as valid base64 ({exc.__class__.__name__}: {exc}). Remove the secret to use a CI debug keystore, or paste valid base64.")
-              sys.exit(1)
+              print(f"::warning::DEBUG_KEYSTORE_BASE64 is not valid base64 ({exc.__class__.__name__}: {exc}). Falling back to an ephemeral CI debug keystore so GitHub Releases can publish.")
+              sys.exit(2)
           if len(data) < 500:
-              print(f"::error::DEBUG_KEYSTORE_BASE64 decoded to only {len(data)} bytes (expected ~2650 bytes). The secret looks incomplete.")
-              sys.exit(1)
+              print(f"::warning::DEBUG_KEYSTORE_BASE64 decoded to only {len(data)} bytes (incomplete). Falling back to an ephemeral CI debug keystore.")
+              sys.exit(2)
           with open("debug.keystore", "wb") as f:
               f.write(data)
           print(f"Decoded debug.keystore ({len(data)} bytes).")
           PY
+            then
+              KEYSTORE_MODE="ephemeral"
+              rm -f debug.keystore
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+            fi
           elif [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             echo "Restoring signing keystore from repository debug.keystore.base64."
             tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
