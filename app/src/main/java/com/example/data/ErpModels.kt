@@ -38,6 +38,9 @@ enum class AccessPermission(val label: String, val canDownload: Boolean, val can
     companion object {
         fun fromRaw(raw: String): AccessPermission =
             entries.firstOrNull { it.name == raw } ?: VIEW_ONLY
+
+        fun fromEmployeeRaw(raw: String): AccessPermission =
+            entries.firstOrNull { it.name == raw } ?: BRANCH_EDITOR
     }
 }
 
@@ -232,6 +235,7 @@ data class Employee(
     val shiftId: String = "",
     val shiftName: String = "",
     val active: Boolean = true,
+    val accessPermission: String = AccessPermission.BRANCH_EDITOR.name,
     val loginPasswordHash: String = "",
     val activeSessionKey: String = "",
     val loginEnabled: Boolean = true,

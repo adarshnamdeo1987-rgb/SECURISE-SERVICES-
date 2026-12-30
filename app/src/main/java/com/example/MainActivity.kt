@@ -607,7 +607,28 @@ private fun ErpAppShell(
                 passwordHash = emp.loginPasswordHash,
                 enabled = emp.loginEnabled && emp.active,
                 orgName = orgName,
-                apkDownloadUrl = apkDownloadUrl
+                apkDownloadUrl = apkDownloadUrl,
+                permission = emp.accessPermission
+            )
+        }
+    }
+    val updateEmployeePermAndCache: (String, AccessPermission) -> Unit = { id, perm ->
+        vm.updateEmployeePermission(id, perm)
+        val emp = employees.firstOrNull { it.id == id }
+        if (emp != null && emp.loginPasswordHash.isNotBlank()) {
+            LoginDirectoryCache.upsertEmployee(
+                context = context,
+                id = emp.id,
+                employeeCode = emp.employeeCode,
+                fullName = emp.fullName,
+                phone = emp.phone,
+                branchId = emp.branchId,
+                branchName = emp.branchName,
+                passwordHash = emp.loginPasswordHash,
+                enabled = emp.loginEnabled && emp.active,
+                orgName = orgName,
+                apkDownloadUrl = apkDownloadUrl,
+                permission = perm.name
             )
         }
     }
@@ -627,7 +648,8 @@ private fun ErpAppShell(
                     passwordHash = hashToCache,
                     enabled = enabled && emp.active,
                     orgName = orgName,
-                    apkDownloadUrl = apkDownloadUrl
+                    apkDownloadUrl = apkDownloadUrl,
+                    permission = emp.accessPermission
                 )
             }
         }
@@ -881,6 +903,7 @@ private fun ErpAppShell(
                         onSaveApkUrl = vm::saveApkDownloadUrl,
                         onSyncToCloud = { vm.syncLoginDirectoryToCloud(manual = true) },
                         onCreateEmployee = createEmployeeAndCache,
+                        onUpdateEmployeePerm = updateEmployeePermAndCache,
                         onUpdateCredentials = updateEmployeeCredsAndCache,
                         onDeleteDeviceSession = vm::deleteDeviceSession,
                         onSwitchToEmployeeLogin = onSwitchToEmployeeLogin,
@@ -914,6 +937,7 @@ private fun ErpAppShell(
                         onUpdateRoleCredentials = updateRoleCredsByIdAndCache,
                         onDeleteRole = deleteRoleAndCache,
                         onAddEmployee = createEmployeeAndCache,
+                        onUpdateEmployeePerm = updateEmployeePermAndCache,
                         onUpdateEmployeeCredentials = updateEmployeeCredsByIdAndCache,
                         onDeleteEmployee = deleteEmployeeAndCache,
                         onShowMessage = vm::showMessage

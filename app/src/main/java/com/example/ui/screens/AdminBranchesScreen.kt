@@ -142,6 +142,7 @@ fun AdminBranchesScreen(
     onUpdateRoleCredentials: (id: String, loginId: String, phone: String, passwordHash: String?, loginEnabled: Boolean, rawPassword: String?) -> Unit,
     onDeleteRole: (String) -> Unit,
     onAddEmployee: (Employee, String?) -> Unit,
+    onUpdateEmployeePerm: (String, AccessPermission) -> Unit = { _, _ -> },
     onUpdateEmployeeCredentials: (id: String, employeeCode: String, phone: String, passwordHash: String?, loginEnabled: Boolean, rawPassword: String?) -> Unit,
     onDeleteEmployee: (String) -> Unit,
     onShowMessage: (String) -> Unit
@@ -356,6 +357,22 @@ fun AdminBranchesScreen(
                                                 e.loginEnabled && e.active -> EmeraldSoft
                                                 else -> CrimsonSoft
                                             }
+                                        )
+                                        StatusPill(
+                                            text = AccessPermission.fromEmployeeRaw(e.accessPermission).label,
+                                            color = SapphirePrimary,
+                                            background = SapphireSoft
+                                        )
+                                    }
+                                    if (canOwnerSuperAdmin) {
+                                        Spacer(Modifier.height(4.dp))
+                                        PickerDropdownField(
+                                            label = "Access Permission",
+                                            selectedLabel = AccessPermission.fromEmployeeRaw(e.accessPermission).label,
+                                            items = AccessPermission.entries,
+                                            itemLabel = { it.label },
+                                            onSelect = { onUpdateEmployeePerm(e.id, it) },
+                                            modifier = Modifier.testTag("emp_perm_picker_${e.id}")
                                         )
                                     }
                                 }
@@ -1011,6 +1028,7 @@ fun AdminBranchesScreen(
         var desig by remember { mutableStateOf(designations.firstOrNull()?.name ?: "Security Guard") }
         var phone by remember { mutableStateOf("") }
         var branch by remember { mutableStateOf(branches.firstOrNull()) }
+        var perm by remember { mutableStateOf(AccessPermission.BRANCH_EDITOR) }
         val filteredDesigs = remember(designations, deptName) {
             if (deptName.isBlank()) designations
             else designations.filter { it.departmentName.isBlank() || it.departmentName.equals(deptName, ignoreCase = true) }
@@ -1033,6 +1051,7 @@ fun AdminBranchesScreen(
                         phone = cleanPhone,
                         branchId = branch?.id.orEmpty(),
                         branchName = branch?.name ?: "Main Site",
+                        accessPermission = perm.name,
                         loginPasswordHash = hash,
                         loginEnabled = true,
                         passwordUpdatedAtMs = System.currentTimeMillis()
@@ -1094,6 +1113,14 @@ fun AdminBranchesScreen(
                     if (branches.isNotEmpty()) {
                         PickerDropdownField("Branch", branch?.name ?: "Select Branch", branches, { it.name }, { branch = it })
                     }
+                    PickerDropdownField(
+                        label = "Access Permission",
+                        selectedLabel = perm.label,
+                        items = AccessPermission.entries,
+                        itemLabel = { it.label },
+                        onSelect = { perm = it },
+                        modifier = Modifier.testTag("add_emp_perm_picker")
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(
                             value = empId,

@@ -61,6 +61,7 @@
         "shiftId": { "type": "string" },
         "shiftName": { "type": "string" },
         "active": { "type": "boolean" },
+        "accessPermission": { "type": "string", "enum": ["VIEW_ONLY", "VIEW_AND_DOWNLOAD", "BRANCH_EDITOR", "FULL_ACCESS"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

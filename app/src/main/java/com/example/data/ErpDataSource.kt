@@ -49,6 +49,7 @@ interface ErpDataSource {
     ): Result<Unit>
     suspend fun deleteAccessRole(id: String): Result<Unit>
     suspend fun addEmployee(e: Employee, rawPassword: String? = null): Result<Unit>
+    suspend fun updateEmployeePermission(id: String, permission: AccessPermission): Result<Unit>
     suspend fun updateEmployeeCredentials(
         id: String,
         employeeCode: String,

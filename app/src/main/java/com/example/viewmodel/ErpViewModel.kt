@@ -210,6 +210,8 @@ class ErpViewModel(private val repo: ErpDataSource) : ViewModel() {
 
     fun addEmployee(e: Employee, rawPassword: String? = null) =
         runMutation("Employee & login credentials saved.") { repo.addEmployee(e, rawPassword) }
+    fun updateEmployeePermission(id: String, perm: AccessPermission) =
+        runMutation("Employee permission updated to ${perm.label}.") { repo.updateEmployeePermission(id, perm) }
     fun updateEmployeeCredentials(
         id: String,
         employeeCode: String,

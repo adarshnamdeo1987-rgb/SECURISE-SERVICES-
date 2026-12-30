@@ -181,6 +181,13 @@ class LocalErpDataSource(context: Context) : ErpDataSource {
         persistToDisk()
     }
 
+    override suspend fun updateEmployeePermission(id: String, permission: AccessPermission): Result<Unit> = runCatching {
+        employeesFlow.value = employeesFlow.value.map {
+            if (it.id == id) it.copy(accessPermission = permission.name) else it
+        }
+        persistToDisk()
+    }
+
     override suspend fun updateEmployeeCredentials(
         id: String,
         employeeCode: String,
@@ -811,6 +818,7 @@ class LocalErpDataSource(context: Context) : ErpDataSource {
                     put("phone", it.phone); put("email", it.email)
                     put("branchId", it.branchId); put("branchName", it.branchName)
                     put("shiftId", it.shiftId); put("shiftName", it.shiftName); put("active", it.active)
+                    put("accessPermission", AccessPermission.fromEmployeeRaw(it.accessPermission).name)
                     put("loginPasswordHash", it.loginPasswordHash); put("loginEnabled", it.loginEnabled)
                     put("passwordUpdatedAtMs", it.passwordUpdatedAtMs)
                 }
@@ -1066,6 +1074,7 @@ class LocalErpDataSource(context: Context) : ErpDataSource {
                     shiftId = o.optString("shiftId"),
                     shiftName = o.optString("shiftName"),
                     active = o.optBoolean("active", true),
+                    accessPermission = AccessPermission.fromEmployeeRaw(o.optString("accessPermission", AccessPermission.BRANCH_EDITOR.name)).name,
                     loginPasswordHash = o.optString("loginPasswordHash"),
                     activeSessionKey = o.optString("activeSessionKey"),
                     loginEnabled = o.optBoolean("loginEnabled", true),

@@ -278,7 +278,7 @@ test("orgSync strips password hashes from employees, keeps master read-only, and
     })
   );
 
-  // Clean public roster record succeeds
+  // Clean public roster record succeeds (including valid accessPermission)
   await assertSucceeds(
     aliceDb.collection(`orgSync/${CHANNEL_ID}/employees`).doc("emp_1").set({
       employeeCode: "EMP-1001",
@@ -288,9 +288,51 @@ test("orgSync strips password hashes from employees, keeps master read-only, and
       branchId: "br_1",
       branchName: "HQ",
       active: true,
+      accessPermission: "VIEW_AND_DOWNLOAD",
       loginEnabled: true,
       createdAt: ts,
       updatedAt: ts,
+    })
+  );
+  // Owner can update employee accessPermission, while invalid values are rejected
+  await assertSucceeds(
+    aliceDb.collection(`orgSync/${CHANNEL_ID}/employees`).doc("emp_1").update({
+      accessPermission: "BRANCH_EDITOR",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    aliceDb.collection(`orgSync/${CHANNEL_ID}/employees`).doc("emp_1").update({
+      accessPermission: "SUPER_GOD_MODE",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  // Non-owner cannot change employee accessPermission
+  await assertFails(
+    empDb.collection(`orgSync/${CHANNEL_ID}/employees`).doc("emp_1").update({
+      accessPermission: "FULL_ACCESS",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection(`users/${ALICE}/employees`).doc("emp_1").set({
+      employeeCode: "EMP-1001",
+      fullName: "Ravi",
+      designation: "Guard",
+      phone: "9999999999",
+      branchId: "br_1",
+      branchName: "HQ",
+      active: true,
+      accessPermission: "VIEW_ONLY",
+      loginEnabled: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    aliceDb.collection(`users/${ALICE}/employees`).doc("emp_1").update({
+      accessPermission: "INVALID_PERM",
+      updatedAt: new Date(Date.now() - 500),
     })
   );
   await assertSucceeds(empDb.collection(`orgSync/${CHANNEL_ID}/employees`).get());

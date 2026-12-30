@@ -102,7 +102,7 @@ object LoginDirectoryCache {
                     phone = e.phone.trim(),
                     isAdminPortal = false,
                     role = UserRole.EMPLOYEE.name,
-                    permission = AccessPermission.BRANCH_EDITOR.name,
+                    permission = AccessPermission.fromEmployeeRaw(e.accessPermission).name,
                     branchId = e.branchId,
                     branchName = e.branchName,
                     passwordHash = e.loginPasswordHash,
@@ -310,7 +310,8 @@ object LoginDirectoryCache {
         passwordHash: String,
         enabled: Boolean,
         orgName: String = "",
-        apkDownloadUrl: String = ""
+        apkDownloadUrl: String = "",
+        permission: String = AccessPermission.BRANCH_EDITOR.name
     ) {
         val cleanId = employeeCode.trim()
         if (cleanId.isEmpty() || passwordHash.isBlank()) return
@@ -323,7 +324,7 @@ object LoginDirectoryCache {
                 phone = phone.trim(),
                 isAdminPortal = false,
                 role = UserRole.EMPLOYEE.name,
-                permission = AccessPermission.BRANCH_EDITOR.name,
+                permission = AccessPermission.fromEmployeeRaw(permission).name,
                 branchId = branchId,
                 branchName = branchName,
                 passwordHash = passwordHash,

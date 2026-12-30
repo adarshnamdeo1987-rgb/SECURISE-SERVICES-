@@ -164,6 +164,7 @@ service cloud.firestore {
              isOptStr(d, 'shiftId', 128) &&
              isOptStr(d, 'shiftName', 100) &&
              d.active is bool &&
+             (!('accessPermission' in d) || d.accessPermission in ['VIEW_ONLY', 'VIEW_AND_DOWNLOAD', 'BRANCH_EDITOR', 'FULL_ACCESS']) &&
              isOptStr(d, 'loginPasswordHash', 200) &&
              isOptStr(d, 'activeSessionKey', 70) &&
              isOptBool(d, 'loginEnabled') &&
@@ -599,12 +600,12 @@ service cloud.firestore {
         allow list: if isOwner(userId);
         allow create: if isOwner(userId) && isValidId(employeeId) &&
                          incoming().keys().hasAll(['employeeCode', 'fullName', 'designation', 'phone', 'branchId', 'branchName', 'active', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['employeeCode', 'fullName', 'departmentName', 'designation', 'phone', 'email', 'branchId', 'branchName', 'shiftId', 'shiftName', 'active', 'loginPasswordHash', 'activeSessionKey', 'loginEnabled', 'passwordUpdatedAtMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['employeeCode', 'fullName', 'departmentName', 'designation', 'phone', 'email', 'branchId', 'branchName', 'shiftId', 'shiftName', 'active', 'accessPermission', 'loginPasswordHash', 'activeSessionKey', 'loginEnabled', 'passwordUpdatedAtMs', 'createdAt', 'updatedAt']) &&
                          isValidEmployee(incoming());
         allow update: if isOwner(userId) && isValidId(employeeId) &&
                          isValidEmployee(incoming()) &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['employeeCode', 'fullName', 'departmentName', 'designation', 'phone', 'email', 'branchId', 'branchName', 'shiftId', 'shiftName', 'active', 'loginPasswordHash', 'activeSessionKey', 'loginEnabled', 'passwordUpdatedAtMs', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['employeeCode', 'fullName', 'departmentName', 'designation', 'phone', 'email', 'branchId', 'branchName', 'shiftId', 'shiftName', 'active', 'accessPermission', 'loginPasswordHash', 'activeSessionKey', 'loginEnabled', 'passwordUpdatedAtMs', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(employeeId);
       }
 
@@ -990,13 +991,13 @@ service cloud.firestore {
         allow list: if isValidChannelId(channelId);
         allow create: if isChannelOwner(channelId) && isValidId(employeeId) &&
                          incoming().keys().hasAll(['employeeCode', 'fullName', 'designation', 'phone', 'branchId', 'branchName', 'active', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['employeeCode', 'fullName', 'departmentName', 'designation', 'phone', 'email', 'branchId', 'branchName', 'shiftId', 'shiftName', 'active', 'loginEnabled', 'passwordUpdatedAtMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['employeeCode', 'fullName', 'departmentName', 'designation', 'phone', 'email', 'branchId', 'branchName', 'shiftId', 'shiftName', 'active', 'accessPermission', 'loginEnabled', 'passwordUpdatedAtMs', 'createdAt', 'updatedAt']) &&
                          isValidEmployee(incoming());
         allow update: if isChannelOwner(channelId) && isValidId(employeeId) &&
-                         incoming().keys().hasOnly(['employeeCode', 'fullName', 'departmentName', 'designation', 'phone', 'email', 'branchId', 'branchName', 'shiftId', 'shiftName', 'active', 'loginEnabled', 'passwordUpdatedAtMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['employeeCode', 'fullName', 'departmentName', 'designation', 'phone', 'email', 'branchId', 'branchName', 'shiftId', 'shiftName', 'active', 'accessPermission', 'loginEnabled', 'passwordUpdatedAtMs', 'createdAt', 'updatedAt']) &&
                          isValidEmployee(incoming()) &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['employeeCode', 'fullName', 'departmentName', 'designation', 'phone', 'email', 'branchId', 'branchName', 'shiftId', 'shiftName', 'active', 'loginEnabled', 'passwordUpdatedAtMs', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['employeeCode', 'fullName', 'departmentName', 'designation', 'phone', 'email', 'branchId', 'branchName', 'shiftId', 'shiftName', 'active', 'accessPermission', 'loginEnabled', 'passwordUpdatedAtMs', 'updatedAt']);
         allow delete: if isChannelOwner(channelId) && isValidId(employeeId);
       }
 

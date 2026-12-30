@@ -76,6 +76,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.AccessPermission
 import com.example.data.ActiveSessionRole
 import com.example.data.Branch
 import com.example.data.Department
@@ -137,6 +138,7 @@ fun EmployeeLoginsScreen(
     onSaveApkUrl: (String) -> Unit,
     onSyncToCloud: () -> Unit = {},
     onCreateEmployee: (Employee, String?) -> Unit,
+    onUpdateEmployeePerm: (String, AccessPermission) -> Unit = { _, _ -> },
     onUpdateCredentials: (Employee, String, String, String?, Boolean, String?) -> Unit,
     onDeleteDeviceSession: (String) -> Unit = {},
     onSwitchToEmployeeLogin: (CachedLoginIdentity) -> Unit,
@@ -170,6 +172,7 @@ fun EmployeeLoginsScreen(
     val showDeviceMonitor = !isCredentialSession || activeRole.role == UserRole.SUPER_ADMIN
     val canDeleteSessions = !isCredentialSession && activeRole.role == UserRole.SUPER_ADMIN
     val canManageLogins = !isCredentialSession && activeRole.canAddOrEdit
+    val canAssignPermissions = !isCredentialSession && activeRole.role == UserRole.SUPER_ADMIN
 
     val filteredEmployees = remember(employees, searchQuery, activeFilter, useCloud) {
         val q = searchQuery.trim()
@@ -653,6 +656,24 @@ fun EmployeeLoginsScreen(
                         StatusPill(statusLabel, statusColor, statusBg)
                     }
 
+                    Spacer(Modifier.height(6.dp))
+                    if (canAssignPermissions) {
+                        PickerDropdownField(
+                            label = "Access Permission",
+                            selectedLabel = AccessPermission.fromEmployeeRaw(emp.accessPermission).label,
+                            items = AccessPermission.entries,
+                            itemLabel = { it.label },
+                            onSelect = { onUpdateEmployeePerm(emp.id, it) },
+                            modifier = Modifier.testTag("emp_login_perm_${emp.id}")
+                        )
+                    } else {
+                        StatusPill(
+                            text = "Access: ${AccessPermission.fromEmployeeRaw(emp.accessPermission).label}",
+                            color = SapphirePrimary,
+                            background = SapphireSoft
+                        )
+                    }
+
                     if (canManageLogins) {
                         Spacer(Modifier.height(10.dp))
                         Row(
@@ -835,6 +856,7 @@ private fun CreateEmployeeLoginDialog(
     var selectedBranch by remember(branches) { mutableStateOf(branches.firstOrNull()) }
     var selectedDept by remember(departments) { mutableStateOf(departments.firstOrNull()?.name.orEmpty()) }
     var selectedDesig by remember(designations) { mutableStateOf(designations.firstOrNull()?.name.orEmpty()) }
+    var selectedPerm by remember { mutableStateOf(AccessPermission.BRANCH_EDITOR) }
     var employeeId by remember { mutableStateOf(CredentialManagerUtil.generateEmployeeId("EMP", sequenceHint)) }
     var password by remember { mutableStateOf(CredentialManagerUtil.generateStrongPassword(8)) }
     var apkUrl by remember { mutableStateOf(initialApkUrl) }
@@ -885,6 +907,14 @@ private fun CreateEmployeeLoginDialog(
                 if (designations.isNotEmpty()) {
                     PickerDropdownField("Designation", selectedDesig.ifBlank { "Select Role" }, designations.map { it.name }, { it }, { selectedDesig = it })
                 }
+                PickerDropdownField(
+                    label = "Access Permission",
+                    selectedLabel = selectedPerm.label,
+                    items = AccessPermission.entries,
+                    itemLabel = { it.label },
+                    onSelect = { selectedPerm = it },
+                    modifier = Modifier.testTag("new_emp_login_perm")
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = employeeId,
@@ -977,6 +1007,7 @@ private fun CreateEmployeeLoginDialog(
                                         branchName = selectedBranch?.name ?: "Main Site",
                                         shiftName = "General",
                                         active = true,
+                                        accessPermission = selectedPerm.name,
                                         loginPasswordHash = CredentialManagerUtil.hashPassword(cleanPwd),
                                         loginEnabled = loginEnabled,
                                         passwordUpdatedAtMs = System.currentTimeMillis()

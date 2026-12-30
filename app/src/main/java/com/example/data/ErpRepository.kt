@@ -590,6 +590,7 @@ class ErpRepository(
                 "shiftId" to e.shiftId.take(128),
                 "shiftName" to e.shiftName.take(100),
                 "active" to e.active,
+                "accessPermission" to AccessPermission.fromEmployeeRaw(e.accessPermission).name,
                 "loginPasswordHash" to cleanHash,
                 "activeSessionKey" to sessionKey,
                 "loginEnabled" to e.loginEnabled,
@@ -599,20 +600,56 @@ class ErpRepository(
             )
             docRef.set(payload).await()
             syncManager.mirrorMasterDocSet(channelId, "employees", docRef.id, payload)
+            val empPerm = AccessPermission.fromEmployeeRaw(e.accessPermission).name
             if (cleanHash.startsWith("pbkdf2$")) {
                 val (org, apk) = loadOrgSummary(uid)
                 upsertLoginDirectoryEntry(
                     uid, docRef.id, cleanCode, e.fullName, false,
-                    UserRole.EMPLOYEE.name, AccessPermission.BRANCH_EDITOR.name,
+                    UserRole.EMPLOYEE.name, empPerm,
                     e.branchId, e.branchName, org, apk, cleanHash, e.loginEnabled && e.active
                 )
                 if (sessionKey.length == 64) {
                     syncManager.upsertDeviceSession(
                         uid, channelId, sessionKey, docRef.id, cleanCode, e.fullName, false,
-                        UserRole.EMPLOYEE.name, AccessPermission.BRANCH_EDITOR.name,
+                        UserRole.EMPLOYEE.name, empPerm,
                         e.branchId, e.branchName, org, apk, e.loginEnabled && e.active
                     )
                 }
+            }
+        }
+
+    override suspend fun updateEmployeePermission(id: String, permission: AccessPermission): Result<Unit> =
+        safeOwnerWrite(OperationType.UPDATE, "employees/$id") { uid, channelId ->
+            val ref = userCol(uid, "employees").document(id)
+            val updates = mapOf<String, Any>(
+                "accessPermission" to permission.name,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            ref.update(updates).await()
+            syncManager.mirrorMasterDocUpdate(channelId, "employees", id, updates)
+            val snap = runCatching { ref.get().await() }.getOrNull() ?: return@safeOwnerWrite
+            val empCode = snap.getString("employeeCode").orEmpty()
+            val fullName = snap.getString("fullName").orEmpty()
+            val hash = snap.getString("loginPasswordHash").orEmpty()
+            val sessionKey = snap.getString("activeSessionKey").orEmpty()
+            val branchId = snap.getString("branchId").orEmpty()
+            val branchName = snap.getString("branchName").orEmpty()
+            val isActive = snap.getBoolean("active") ?: true
+            val enabled = (snap.getBoolean("loginEnabled") ?: true) && isActive
+            val (org, apk) = loadOrgSummary(uid)
+            if (empCode.isNotBlank() && hash.startsWith("pbkdf2$")) {
+                upsertLoginDirectoryEntry(
+                    uid, id, empCode, fullName, false,
+                    UserRole.EMPLOYEE.name, permission.name,
+                    branchId, branchName, org, apk, hash, enabled
+                )
+            }
+            if (sessionKey.length == 64) {
+                syncManager.updateExistingDeviceSessionMeta(
+                    uid, channelId, sessionKey, id, empCode, fullName, false,
+                    UserRole.EMPLOYEE.name, permission.name,
+                    branchId, branchName, org, apk, enabled
+                )
             }
         }
 
@@ -661,17 +698,18 @@ class ErpRepository(
             val name = prev.getString("fullName").orEmpty()
             val bId = prev.getString("branchId").orEmpty()
             val bName = prev.getString("branchName").orEmpty()
+            val empPerm = AccessPermission.fromEmployeeRaw(prev.getString("accessPermission").orEmpty()).name
             if (finalHash.startsWith("pbkdf2$")) {
                 upsertLoginDirectoryEntry(
                     uid, id, cleanCode, name, false,
-                    UserRole.EMPLOYEE.name, AccessPermission.BRANCH_EDITOR.name,
+                    UserRole.EMPLOYEE.name, empPerm,
                     bId, bName, org, apk, finalHash, loginEnabled && isActive
                 )
             }
             if (newSessionKey.length == 64) {
                 syncManager.upsertDeviceSession(
                     uid, channelId, newSessionKey, id, cleanCode, name, false,
-                    UserRole.EMPLOYEE.name, AccessPermission.BRANCH_EDITOR.name,
+                    UserRole.EMPLOYEE.name, empPerm,
                     bId, bName, org, apk, loginEnabled && isActive
                 )
             }
@@ -1727,7 +1765,7 @@ class ErpRepository(
                     displayName = e.fullName,
                     isAdminPortal = false,
                     role = UserRole.EMPLOYEE.name,
-                    permission = AccessPermission.BRANCH_EDITOR.name,
+                    permission = AccessPermission.fromEmployeeRaw(e.accessPermission).name,
                     branchId = e.branchId,
                     branchName = e.branchName,
                     orgName = orgName,
@@ -1738,7 +1776,7 @@ class ErpRepository(
                 if (e.activeSessionKey.length == 64) {
                     syncManager.updateExistingDeviceSessionMeta(
                         uid, channelId, e.activeSessionKey, e.id, e.employeeCode, e.fullName, false,
-                        UserRole.EMPLOYEE.name, AccessPermission.BRANCH_EDITOR.name,
+                        UserRole.EMPLOYEE.name, AccessPermission.fromEmployeeRaw(e.accessPermission).name,
                         e.branchId, e.branchName, orgName, apkDownloadUrl, e.loginEnabled && e.active
                     )
                 }
