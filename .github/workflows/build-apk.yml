@@ -5,6 +5,8 @@ on:
     branches: ["main", "master"]
     paths-ignore:
       - "public/**"
+      - "web-dashboard/**"
+      - ".github/workflows/deploy-web-dashboard.yml"
   workflow_dispatch:
 
 permissions:

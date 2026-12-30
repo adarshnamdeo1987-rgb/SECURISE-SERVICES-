@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>ShiftGuard ERP — Super Admin Web Dashboard</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Toast notification container -->
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <!-- Firebase Web Config Setup Screen (shown only if config is missing) -->
+  <section id="setup-screen" class="centered-screen hidden">
+    <div class="auth-card setup-card">
+      <div class="brand-row">
+        <div class="brand-badge">SG</div>
+        <div>
+          <h1>ShiftGuard ERP</h1>
+          <p class="muted">Super Admin Web Dashboard Setup</p>
+        </div>
+      </div>
+      <p class="desc">
+        Paste your Firebase <strong>Web App</strong> config JSON (from Firebase Console → Project Settings → Your apps → Web).
+        This is stored only in your browser and never modifies the Android APK.
+      </p>
+      <form id="setup-form" class="stack-sm">
+        <label class="field-label" for="config-input">Firebase Web Config (JSON or JS snippet)</label>
+        <textarea id="config-input" class="textarea-code" rows="8" spellcheck="false"
+          placeholder='{"apiKey":"...","authDomain":"gen-lang-client-0302389236.firebaseapp.com","projectId":"gen-lang-client-0302389236","appId":"..."}'></textarea>
+        <div id="setup-error" class="inline-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block">Save &amp; Continue to Google Sign-In</button>
+      </form>
+      <div class="help-box">
+        <strong>Quick Steps:</strong>
+        <ol>
+          <li>Firebase Console → Project Settings → Add app → <strong>Web (&lt;/&gt;)</strong></li>
+          <li>Copy the <code>firebaseConfig</code> object and paste it above.</li>
+          <li>In Firebase Auth → Settings → <strong>Authorized domains</strong>, add this dashboard's domain (e.g. <code>github.io</code> or <code>localhost</code>).</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- Google Sign-In Screen -->
+  <section id="auth-screen" class="centered-screen hidden">
+    <div class="auth-card">
+      <div class="brand-row">
+        <div class="brand-badge">SG</div>
+        <div>
+          <h1>ShiftGuard ERP</h1>
+          <p class="muted">Super Admin Web Portal</p>
+        </div>
+      </div>
+      <h2>Sign in to Command Center</h2>
+      <p class="desc">
+        Use your primary Super Admin Google account to manage branches, employees, access permissions, attendance, gate passes, and live SOS alerts.
+      </p>
+      <button id="google-signin-btn" type="button" class="btn btn-primary btn-block">
+        <span class="google-mark" aria-hidden="true">G</span>
+        <span>Sign in with Google</span>
+      </button>
+      <div id="auth-error" class="inline-error hidden"></div>
+      <div class="auth-footer">
+        <span id="auth-project-label" class="mono muted small"></span>
+        <button id="reconfigure-btn" type="button" class="link-btn small">Change Firebase Config</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Access Denied Screen -->
+  <section id="denied-screen" class="centered-screen hidden">
+    <div class="auth-card">
+      <div class="brand-row">
+        <div class="brand-badge badge-danger">!</div>
+        <div>
+          <h1>Access Denied</h1>
+          <p class="muted">Super Admin Only</p>
+        </div>
+      </div>
+      <p id="denied-message" class="desc"></p>
+      <button id="denied-signout-btn" type="button" class="btn btn-outline btn-block">Sign Out &amp; Switch Account</button>
+    </div>
+  </section>
+
+  <!-- Main Super Admin App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-badge">SG</div>
+        <div class="brand-text">
+          <div id="sidebar-org-name" class="brand-title">ShiftGuard ERP</div>
+          <div class="brand-sub">Super Admin Web</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Dashboard sections">
+        <button type="button" class="nav-item active" data-tab="overview">Overview</button>
+        <button type="button" class="nav-item" data-tab="employees">Employees &amp; Access</button>
+        <button type="button" class="nav-item" data-tab="roles">Admin Roles</button>
+        <button type="button" class="nav-item" data-tab="attendance">Attendance</button>
+        <button type="button" class="nav-item" data-tab="branches">Branches</button>
+        <button type="button" class="nav-item" data-tab="gate">Gate &amp; Tankers</button>
+        <button type="button" class="nav-item" data-tab="alerts">SOS Alerts</button>
+        <button type="button" class="nav-item" data-tab="settings">Settings</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sync-pill"><span class="dot-live"></span> Live Firestore</div>
+        <div id="user-email-label" class="user-email"></div>
+        <button id="signout-btn" type="button" class="btn btn-outline btn-sm btn-block">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">Overview</h1>
+          <p id="page-subtitle" class="muted small">Live organization snapshot</p>
+        </div>
+        <div class="topbar-actions">
+          <span id="live-status" class="status-pill status-ok">Synced</span>
+          <button id="mobile-signout-btn" type="button" class="btn btn-outline btn-sm mobile-only">Sign Out</button>
+        </div>
+      </header>
+
+      <div id="content-root" class="content-root"></div>
+    </main>
+  </div>
+
+  <!-- Optional local config file (copy config.example.js -> config.js) -->
+  <script src="./config.example.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
