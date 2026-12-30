@@ -3,6 +3,8 @@ name: Build ShiftGuard ERP APK
 on:
   push:
     branches: ["main", "master"]
+    paths-ignore:
+      - "public/**"
   workflow_dispatch:
 
 permissions:
